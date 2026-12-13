@@ -1,7 +1,7 @@
 package com.api.config;
 
-
 import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,7 +23,9 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter
+    ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
@@ -46,13 +48,46 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/github").permitAll()
-                        .requestMatchers("/h2-console/**").permitAll() // Apenas para dev/testes
+
+                        // Public health checks
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/health",
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness"
+                        ).permitAll()
+
+                        // Public authentication endpoint
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/github"
+                        ).permitAll()
+
+                        // Protected monitoring endpoints
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/info",
+                                "/actuator/prometheus"
+                        ).authenticated()
+
+                        // Block other actuator endpoints
+                        .requestMatchers(
+                                "/actuator/**"
+                        ).denyAll()
+
+                        // Disable H2 console access
+                        .requestMatchers(
+                                "/h2-console/**"
+                        ).denyAll()
+
+                        // Protect application endpoints
                         .anyRequest().authenticated()
                 )
 
-                .headers(headers -> headers.frameOptions(frame -> frame.disable()))
+                .headers(headers ->
+                        headers.frameOptions(frame -> frame.deny())
+                )
 
                 .exceptionHandling(exception -> exception
 
@@ -79,7 +114,10 @@ public class SecurityConfig {
                         )
                 )
 
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(
+                        jwtAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                );
 
         return http.build();
     }
@@ -101,6 +139,13 @@ public class SecurityConfig {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
 
+        String safePath = path
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+                .replace("\t", "\\t");
+
         response.getWriter().write("""
             {
                 "timestamp": "%s",
@@ -111,12 +156,11 @@ public class SecurityConfig {
                 "details": {}
             }
             """.formatted(
-                        Instant.now(),
-                        status,
-                        error,
-                        message,
-                        path
-                )
-        );
+                Instant.now(),
+                status,
+                error,
+                message,
+                safePath
+        ));
     }
 }

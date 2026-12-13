@@ -1,4 +1,3 @@
-
 name: FullFast - Backend CI
 
 on:
@@ -51,11 +50,6 @@ jobs:
         run: chmod +x mvnw
 
       - name: Build and run tests
-        env:
-          JWT_SECRET: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA="
-          MASTER_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-          GITHUB_CLIENT_ID: "dummy-github-client-id"
-          GITHUB_CLIENT_SECRET: "dummy-github-client-secret"
         run: ./mvnw -B -ntp clean verify
 
       - name: Upload test reports
@@ -73,3 +67,63 @@ jobs:
           path: back-end/api/target/*.jar
           if-no-files-found: error
           retention-days: 7
+
+  docker-build:
+    name: Build and Validate Docker Image
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./back-end/api
+          file: ./back-end/api/Dockerfile
+          push: false
+          load: true
+          tags: fullfast-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Validate non-root user
+        run: |
+          USER=$(docker image inspect fullfast-api:ci --format '{{.Config.User}}')
+
+          if [ "$USER" != "fullfast" ]; then
+            echo "Invalid container user"
+            exit 1
+          fi
+
+          echo "Non-root user validated"
+
+      - name: Validate Java runtime
+        run: |
+          docker run --rm \
+            --entrypoint java \
+            fullfast-api:ci -version
+
+      - name: Validate application artifact
+        run: |
+          docker run --rm \
+            --entrypoint sh \
+            fullfast-api:ci \
+            -c 'test -s /app/app.jar && test -r /app/app.jar'
+
+      - name: Validate Docker healthcheck
+        run: |
+          HEALTHCHECK=$(docker image inspect fullfast-api:ci \
+            --format '{{json .Config.Healthcheck}}')
+
+          if [ "$HEALTHCHECK" = "null" ]; then
+            echo "Healthcheck not configured"
+            exit 1
+          fi
+
+          echo "Healthcheck configuration validated"

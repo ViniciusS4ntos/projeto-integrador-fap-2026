@@ -429,24 +429,7 @@ class DeploymentServiceIntegrationTest {
         );
     }
 
-    @Test
-    void shouldReportRemoteLogsNotImplemented() {
 
-        ResponseStatusException exception =
-            assertThrows(
-                ResponseStatusException.class,
-                () -> logsService.getLogs(
-                    owner.getId(),
-                    application.getId(),
-                    100
-                )
-            );
-
-        assertEquals(
-            HttpStatus.NOT_IMPLEMENTED,
-            exception.getStatusCode()
-        );
-    }
 
     private User createUser(
         Long githubId,

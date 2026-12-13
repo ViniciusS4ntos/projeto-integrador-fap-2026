@@ -1,4 +1,3 @@
-
 package com.api.controller;
 
 import com.api.dto.response.DeploymentAcceptedResponse;
@@ -35,11 +34,11 @@ public class DeploymentController {
     private final DeploymentLogsService logsService;
 
     public DeploymentController(
-        DeploymentService deploymentService,
-        DeploymentDispatchService dispatchService,
-        DeploymentAsyncService asyncService,
-        DeploymentRollbackService rollbackService,
-        DeploymentLogsService logsService
+            DeploymentService deploymentService,
+            DeploymentDispatchService dispatchService,
+            DeploymentAsyncService asyncService,
+            DeploymentRollbackService rollbackService,
+            DeploymentLogsService logsService
     ) {
 
         this.deploymentService = deploymentService;
@@ -53,43 +52,43 @@ public class DeploymentController {
 
     @PostMapping("/applications/{applicationId}/deploy")
     public ResponseEntity<DeploymentAcceptedResponse> deploy(
-        Authentication authentication,
-        @PathVariable Long applicationId
+            Authentication authentication,
+            @PathVariable Long applicationId
     ) {
 
         Long userId = extractUserId(authentication);
 
         DeploymentAcceptedResponse response =
-            dispatchService.deploy(
-                userId,
-                applicationId
-            );
+                dispatchService.deploy(
+                        userId,
+                        applicationId
+                );
 
         asyncService.monitor(
-            userId,
-            response.id()
+                userId,
+                response.id()
         );
 
         return ResponseEntity
-            .status(HttpStatus.ACCEPTED)
-            .body(response);
+                .status(HttpStatus.ACCEPTED)
+                .body(response);
     }
 
     // List deployment history
 
     @GetMapping("/applications/{applicationId}/deployments")
     public ResponseEntity<List<DeploymentResponse>> listDeployments(
-        Authentication authentication,
-        @PathVariable Long applicationId
+            Authentication authentication,
+            @PathVariable Long applicationId
     ) {
 
         Long userId = extractUserId(authentication);
 
         return ResponseEntity.ok(
-            deploymentService.listDeployments(
-                userId,
-                applicationId
-            )
+                deploymentService.listDeployments(
+                        userId,
+                        applicationId
+                )
         );
     }
 
@@ -97,17 +96,17 @@ public class DeploymentController {
 
     @GetMapping("/deployments/{deploymentId}")
     public ResponseEntity<DeploymentResponse> getDeployment(
-        Authentication authentication,
-        @PathVariable Long deploymentId
+            Authentication authentication,
+            @PathVariable Long deploymentId
     ) {
 
         Long userId = extractUserId(authentication);
 
         return ResponseEntity.ok(
-            deploymentService.getDeployment(
-                userId,
-                deploymentId
-            )
+                deploymentService.getDeployment(
+                        userId,
+                        deploymentId
+                )
         );
     }
 
@@ -115,61 +114,68 @@ public class DeploymentController {
 
     @PostMapping("/deployments/{deploymentId}/rollback")
     public ResponseEntity<DeploymentAcceptedResponse> rollback(
-        Authentication authentication,
-        @PathVariable Long deploymentId
+            Authentication authentication,
+            @PathVariable Long deploymentId
     ) {
 
         Long userId = extractUserId(authentication);
 
         DeploymentAcceptedResponse response =
-            rollbackService.rollback(
+                rollbackService.rollback(
+                        userId,
+                        deploymentId
+                );
+
+        // Execute the newly registered rollback asynchronously.
+
+        asyncService.executeRollback(
                 userId,
-                deploymentId
-            );
+                response.id()
+        );
 
         return ResponseEntity
-            .status(HttpStatus.ACCEPTED)
-            .body(response);
+                .status(HttpStatus.ACCEPTED)
+                .body(response);
     }
 
     // Retrieve application logs
 
     @GetMapping("/applications/{applicationId}/logs")
     public ResponseEntity<DeploymentLogsResponse> getLogs(
-        Authentication authentication,
-        @PathVariable Long applicationId,
-        @RequestParam(defaultValue = "100") int lines
+            Authentication authentication,
+            @PathVariable Long applicationId,
+            @RequestParam(defaultValue = "100") int lines
     ) {
 
         Long userId = extractUserId(authentication);
 
         return ResponseEntity.ok(
-            logsService.getLogs(
-                userId,
-                applicationId,
-                lines
-            )
+                logsService.getLogs(
+                        userId,
+                        applicationId,
+                        lines
+                )
         );
     }
 
     // Extract authenticated user ID
 
     private Long extractUserId(
-        Authentication authentication
+            Authentication authentication
     ) {
 
         if (authentication == null
-            || !authentication.isAuthenticated()
-            || authentication.getPrincipal() == null) {
+                || !authentication.isAuthenticated()
+                || authentication.getPrincipal() == null) {
 
             throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Authentication required."
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required."
             );
         }
 
         Object principal =
-            authentication.getPrincipal();
+                authentication.getPrincipal();
 
         if (principal instanceof Long id) {
 
@@ -184,14 +190,14 @@ public class DeploymentController {
         try {
 
             return Long.valueOf(
-                principal.toString()
+                    principal.toString()
             );
 
         } catch (NumberFormatException exception) {
 
             throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Invalid authenticated principal."
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid authenticated principal."
             );
         }
     }
