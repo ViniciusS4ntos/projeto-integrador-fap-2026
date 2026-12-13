@@ -64,6 +64,14 @@ public class SecurityConfig {
                                 "/api/auth/github"
                         ).permitAll()
 
+                        // Public OpenAPI specification and Swagger UI
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/v3/api-docs/**",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html"
+                        ).permitAll()
+
                         // Protected monitoring endpoints
                         .requestMatchers(
                                 HttpMethod.GET,

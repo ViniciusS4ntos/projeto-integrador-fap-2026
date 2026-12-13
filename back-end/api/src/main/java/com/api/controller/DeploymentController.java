@@ -3,6 +3,7 @@ package com.api.controller;
 import com.api.dto.response.DeploymentAcceptedResponse;
 import com.api.dto.response.DeploymentResponse;
 import com.api.dto.response.DeploymentLogsResponse;
+import com.api.exception.ApiError;
 
 import com.api.service.DeploymentService;
 import com.api.service.DeploymentDispatchService;
@@ -21,10 +22,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.List;
 
 @RestController
 @RequestMapping("/api")
+@Tag(name = "Deployments", description = "Execução, histórico, acompanhamento, rollback e logs de deploy.")
+@SecurityRequirement(name = "BearerAuth")
 public class DeploymentController {
 
     private final DeploymentService deploymentService;
@@ -51,8 +62,14 @@ public class DeploymentController {
     // Start deployment
 
     @PostMapping("/applications/{applicationId}/deploy")
+    @Operation(summary = "Iniciar deploy", description = "Cria o registro do deploy, dispara o workflow GitHub Actions e devolve HTTP 202 para acompanhamento assíncrono.")
+    @ApiResponse(responseCode = "202", description = "Deploy aceito para processamento.")
+    @ApiResponse(responseCode = "404", description = "Aplicação inexistente ou sem acesso.")
+    @ApiResponse(responseCode = "409", description = "Já existe um deploy em andamento para a aplicação.", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "502", description = "Falha ao comunicar com o GitHub.")
     public ResponseEntity<DeploymentAcceptedResponse> deploy(
             Authentication authentication,
+            @Parameter(description = "Identificador da aplicação.", example = "1")
             @PathVariable Long applicationId
     ) {
 
@@ -77,8 +94,12 @@ public class DeploymentController {
     // List deployment history
 
     @GetMapping("/applications/{applicationId}/deployments")
+    @Operation(summary = "Listar deploys", description = "Lista o histórico de deploys de uma aplicação.")
+    @ApiResponse(responseCode = "200", description = "Histórico de deploys.")
+    @ApiResponse(responseCode = "404", description = "Aplicação inexistente ou sem acesso.")
     public ResponseEntity<List<DeploymentResponse>> listDeployments(
             Authentication authentication,
+            @Parameter(description = "Identificador da aplicação.", example = "1")
             @PathVariable Long applicationId
     ) {
 
@@ -95,8 +116,12 @@ public class DeploymentController {
     // Get deployment details
 
     @GetMapping("/deployments/{deploymentId}")
+    @Operation(summary = "Consultar deploy", description = "Retorna os detalhes e o estado atual de um deploy.")
+    @ApiResponse(responseCode = "200", description = "Deploy encontrado.")
+    @ApiResponse(responseCode = "404", description = "Deploy inexistente ou sem acesso.")
     public ResponseEntity<DeploymentResponse> getDeployment(
             Authentication authentication,
+            @Parameter(description = "Identificador do deploy.", example = "12")
             @PathVariable Long deploymentId
     ) {
 
@@ -113,8 +138,13 @@ public class DeploymentController {
     // Rollback deployment
 
     @PostMapping("/deployments/{deploymentId}/rollback")
+    @Operation(summary = "Reverter deploy", description = "Cria um deploy de rollback usando uma versão anterior e executa a operação de forma assíncrona.")
+    @ApiResponse(responseCode = "202", description = "Rollback aceito para processamento.")
+    @ApiResponse(responseCode = "404", description = "Deploy inexistente ou sem acesso.")
+    @ApiResponse(responseCode = "409", description = "Rollback incompatível com o estado atual.")
     public ResponseEntity<DeploymentAcceptedResponse> rollback(
             Authentication authentication,
+            @Parameter(description = "Identificador do deploy cuja versão será restaurada.", example = "12")
             @PathVariable Long deploymentId
     ) {
 
@@ -141,9 +171,16 @@ public class DeploymentController {
     // Retrieve application logs
 
     @GetMapping("/applications/{applicationId}/logs")
+    @Operation(summary = "Consultar logs", description = "Obtém as últimas linhas de log do container associado à aplicação.")
+    @ApiResponse(responseCode = "200", description = "Logs retornados.")
+    @ApiResponse(responseCode = "400", description = "Número de linhas inválido.", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "Aplicação inexistente ou sem acesso.")
+    @ApiResponse(responseCode = "502", description = "Falha ao consultar o servidor de execução.")
     public ResponseEntity<DeploymentLogsResponse> getLogs(
             Authentication authentication,
+            @Parameter(description = "Identificador da aplicação.", example = "1")
             @PathVariable Long applicationId,
+            @Parameter(description = "Quantidade máxima de linhas de log a retornar.", example = "100")
             @RequestParam(defaultValue = "100") int lines
     ) {
 
