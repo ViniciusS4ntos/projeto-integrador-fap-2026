@@ -1,3 +1,4 @@
+
 name: FullFast - Backend CI
 
 on:
@@ -51,8 +52,8 @@ jobs:
 
       - name: Build and run tests
         env:
-          JWT_SECRET: "Y2ktand0LXNlY3JldC1mb3ItdGVzdGluZy0yMDI2ISE="
-          MASTER_ENCRYPTION_KEY: "Y2ktbWFzdGVyLWtleS1mb3ItdGVzdGluZy0yMDI2IQ=="
+          JWT_SECRET: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA="
+          MASTER_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
           GITHUB_CLIENT_ID: "dummy-github-client-id"
           GITHUB_CLIENT_SECRET: "dummy-github-client-secret"
         run: ./mvnw -B -ntp clean verify
