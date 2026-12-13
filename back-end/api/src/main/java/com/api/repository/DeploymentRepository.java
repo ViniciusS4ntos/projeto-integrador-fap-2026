@@ -1,6 +1,7 @@
 
 package com.api.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,4 +35,25 @@ public interface DeploymentRepository extends JpaRepository<Deployment, Long> {
     );
 
     List<Deployment> findByStatus(DeploymentStatus status);
+
+    boolean existsByApplicationIdAndStatusIn(
+        Long applicationId,
+        Collection<DeploymentStatus> statuses
+    );
+
+    Optional<Deployment> findByIdAndApplicationOwnerId(
+        Long id,
+        Long ownerId
+    );
+
+    Optional<Deployment> findFirstByApplicationIdAndIdLessThanAndStatusInOrderByIdDesc(
+        Long applicationId,
+        Long deploymentId,
+        Collection<DeploymentStatus> statuses
+    );
+
+    Optional<Deployment> findFirstByApplicationIdAndStatusInOrderByIdDesc(
+        Long applicationId,
+        Collection<DeploymentStatus> statuses
+    );
 }
