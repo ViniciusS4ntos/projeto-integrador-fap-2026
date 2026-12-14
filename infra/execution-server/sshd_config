@@ -1,0 +1,26 @@
+
+Port 22
+
+# Autenticacao
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+
+AuthorizedKeysFile .ssh/authorized_keys
+AllowUsers terabits
+
+# Restricoes de seguranca
+AllowTcpForwarding no
+X11Forwarding no
+AllowAgentForwarding no
+PermitTunnel no
+
+# Identidade do servidor
+HostKey /etc/ssh/host-keys/ssh_host_ed25519_key
+
+# Servico SFTP
+Subsystem sftp internal-sftp
+
+LogLevel VERBOSE

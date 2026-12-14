@@ -1,0 +1,37 @@
+
+services:
+  execution-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: fullfast-execution-server
+    hostname: fullfast-execution-server
+
+    privileged: true
+    restart: unless-stopped
+
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+
+    ports:
+      - "127.0.0.1:2222:22"
+      - "127.0.0.1:4000-4020:4000-4020"
+
+    volumes:
+      - execution-docker-data:/var/lib/docker
+      - execution-apps:/opt/terabits/apps
+      - execution-ssh:/etc/ssh/host-keys
+      - ./keys/authorized_keys:/keys/authorized_keys:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "docker info >/dev/null 2>&1 && pidof sshd >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  execution-docker-data:
+  execution-apps:
+  execution-ssh:
