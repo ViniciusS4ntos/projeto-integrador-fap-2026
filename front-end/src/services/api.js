@@ -3,9 +3,74 @@ import axios from 'axios';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: { 'Content-Type': 'application/json' },
 });
+
+const APP_STATUS_MAP = {
+  CREATED: { label: 'Não publicado', step: 0 },
+  PENDING: { label: 'Em fila', step: 1 },
+  QUEUED: { label: 'Em fila', step: 1 },
+  BUILDING: { label: 'Buildando', step: 2 },
+  RUNNING: { label: 'Buildando', step: 2 },
+  DEPLOYING: { label: 'Publicando', step: 4 },
+  ONLINE: { label: 'Online', step: 5 },
+  FAILED: { label: 'Erro', step: 0 },
+  ERROR: { label: 'Erro', step: 0 },
+};
+
+function formatDate(iso) {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  return Number.isNaN(dt.getTime()) ? String(iso) : dt.toLocaleString('pt-BR').slice(0, 16);
+}
+
+function normalizeDeployment(d, isLatestOnline) {
+  const raw = String(d.status || '').toUpperCase();
+  let status = d.status || 'Em andamento';
+  if (raw === 'SUCCEEDED' || raw === 'SUCCESS') {
+    status = isLatestOnline ? 'Online' : 'Concluído';
+  } else if (raw === 'RUNNING' || raw === 'PENDING' || raw === 'QUEUED') {
+    status = 'Em andamento';
+  } else if (raw === 'FAILED' || raw === 'ERROR') {
+    status = 'Erro';
+  }
+  return {
+    ...d,
+    status,
+    isRollback: Boolean(d.isRollback ?? d.rollback),
+    startedAt: formatDate(d.startedAt),
+    finishedAt: formatDate(d.finishedAt),
+  };
+}
+
+function normalizeApp(app, envVariables = [], deployments = []) {
+  const [splitOwner = '', splitName = ''] = String(app.repoFullName || '').split('/');
+  const mapped = APP_STATUS_MAP[String(app.status || '').toUpperCase()] || {
+    label: app.status || 'Não publicado',
+    step: 0,
+  };
+  let onlineAssigned = false;
+  const normalizedDeploys = (deployments || []).map((d) => {
+    const raw = String(d.status || '').toUpperCase();
+    const isOnline =
+      mapped.label === 'Online' && !onlineAssigned && (raw === 'SUCCEEDED' || raw === 'SUCCESS');
+    if (isOnline) onlineAssigned = true;
+    return normalizeDeployment(d, isOnline);
+  });
+  const latest = normalizedDeploys[0] || null;
+  return {
+    ...app,
+    repoOwner: app.repoOwner || splitOwner,
+    repoName: app.repoName || splitName,
+    status: mapped.label,
+    currentStep: mapped.step,
+    lastDeployTag: app.lastDeployTag || latest?.imageTag || null,
+    lastDeployAt: app.lastDeployAt || latest?.finishedAt || latest?.startedAt || null,
+    envVariables: Array.isArray(envVariables) ? envVariables : [],
+    deployments: normalizedDeploys,
+  };
+}
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('terabits_token');
@@ -112,7 +177,7 @@ export const applicationService = {
       return loadMockApps();
     }
     const { data } = await api.get('/applications');
-    return data;
+    return Array.isArray(data) ? data.map((app) => normalizeApp(app)) : [];
   },
 
   async getById(id) {
@@ -122,8 +187,12 @@ export const applicationService = {
       if (!app) throw new Error('Projeto não encontrado');
       return app;
     }
-    const { data } = await api.get(`/applications/${id}`);
-    return data;
+    const [appRes, envRes, depRes] = await Promise.all([
+      api.get(`/applications/${id}`),
+      api.get(`/applications/${id}/env`).catch(() => ({ data: [] })),
+      api.get(`/applications/${id}/deployments`).catch(() => ({ data: [] })),
+    ]);
+    return normalizeApp(appRes.data, envRes.data, depRes.data);
   },
 
   async create(payload) {
@@ -162,8 +231,14 @@ export const applicationService = {
       saveMockApps(apps);
       return newApp;
     }
-    const { data } = await api.post('/applications', payload);
-    return data;
+    const { envVariables = [], ...appPayload } = payload;
+    const { data } = await api.post('/applications', appPayload);
+    for (const env of envVariables) {
+      if (env.key && env.value) {
+        await api.post(`/applications/${data.id}/env`, { key: env.key, value: env.value });
+      }
+    }
+    return this.getById(data.id);
   },
 
   async update(id, payload) {
@@ -175,8 +250,8 @@ export const applicationService = {
       saveMockApps(apps);
       return apps.find((a) => a.id === Number(id));
     }
-    const { data } = await api.put(`/applications/${id}`, payload);
-    return data;
+    await api.put(`/applications/${id}`, payload);
+    return this.getById(id);
   },
 
   async remove(id) {
@@ -242,8 +317,8 @@ export const applicationService = {
 
       return apps[idx];
     }
-    const { data } = await api.post(`/applications/${id}/deploy`);
-    return data;
+    await api.post(`/applications/${id}/deploy`);
+    return this.getById(id);
   },
 
   async addEnv(appId, key, value) {
@@ -255,7 +330,8 @@ export const applicationService = {
       saveMockApps(apps);
       return app.envVariables;
     }
-    const { data } = await api.post(`/applications/${appId}/env`, { key, value });
+    await api.post(`/applications/${appId}/env`, { key, value });
+    const { data } = await api.get(`/applications/${appId}/env`);
     return data;
   },
 
@@ -307,8 +383,8 @@ export const applicationService = {
       saveMockApps(apps);
       return app;
     }
-    const { data } = await api.post(`/deployments/${deployId}/rollback`);
-    return data;
+    await api.post(`/deployments/${deployId}/rollback`);
+    return this.getById(appId);
   },
 
   async getLogs(appId, lines = 100) {
