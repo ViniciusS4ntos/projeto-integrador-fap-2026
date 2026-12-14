@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ExternalLink,
   FolderGit2,
@@ -12,11 +12,13 @@ import {
 import Navbar from '../components/Navbar';
 import StatusBadge from '../components/StatusBadge';
 import { applicationService } from '../services/api';
+import { startDashboardTour } from '../utils/productTour';
 
 const IN_PROGRESS = ['Em fila', 'Buildando', 'Publicando'];
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -41,6 +43,18 @@ export default function DashboardPage() {
     const timer = setInterval(fetchApps, 3000);
     return () => clearInterval(timer);
   }, [apps]);
+
+  useEffect(() => {
+    if (loading) return;
+    const forceTour = searchParams.get('tour') === '1';
+    if (forceTour) {
+      setSearchParams({}, { replace: true });
+    }
+    const timer = setTimeout(() => {
+      startDashboardTour({ force: forceTour });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [loading, searchParams, setSearchParams]);
 
   const handleQuickDeploy = async (id) => {
     await applicationService.triggerDeploy(id);
@@ -84,7 +98,10 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          data-tour="search-filters"
+          className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-gray-400" />
             <input
