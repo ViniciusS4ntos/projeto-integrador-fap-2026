@@ -5,3 +5,57 @@
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 }
+
+.driver-popover.fullfast-tour-popover {
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  max-width: 340px;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-description {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #4b5563;
+  margin-top: 6px;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-progress-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-next-btn,
+.driver-popover.fullfast-tour-popover .driver-popover-prev-btn {
+  border-radius: 9999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-next-btn {
+  background: #111827;
+  color: #ffffff;
+  border: 1px solid #111827;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-next-btn:hover {
+  background: #1f2937;
+}
+
+.driver-popover.fullfast-tour-popover .driver-popover-prev-btn {
+  background: #ffffff;
+  color: #374151;
+  border: 1px solid #d1d5db;
+}

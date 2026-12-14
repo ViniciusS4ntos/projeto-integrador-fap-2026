@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Plus, Server } from 'lucide-react';
+import { CircleHelp, LogOut, Plus, Server } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { startDashboardTour } from '../utils/productTour';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -10,6 +11,14 @@ export default function Navbar() {
   const handleLogout = () => {
     logout();
     navigate('/login');
+  };
+
+  const handleStartTour = () => {
+    if (location.pathname === '/') {
+      startDashboardTour({ force: true });
+    } else {
+      navigate('/?tour=1');
+    }
   };
 
   return (
@@ -46,7 +55,10 @@ export default function Navbar() {
           >
             Novo Deploy
           </Link>
-          <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
+          <span
+            data-tour="vps-status"
+            className="inline-flex items-center gap-1.5 text-xs text-gray-400"
+          >
             <Server className="h-3.5 w-3.5 text-emerald-500" />
             VPS Local: 4000–4020
           </span>
@@ -59,11 +71,22 @@ export default function Navbar() {
           </span>
           <Link
             to="/projects/new"
+            data-tour="new-project-btn"
             className="inline-flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-gray-800"
           >
             <Plus className="h-3.5 w-3.5" />
             Novo Projeto
           </Link>
+          <button
+            type="button"
+            onClick={handleStartTour}
+            data-tour="tour-replay-btn"
+            title="Tour guiado da plataforma"
+            aria-label="Iniciar tour guiado"
+            className="rounded-full border border-gray-200 p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+          >
+            <CircleHelp className="h-4 w-4" />
+          </button>
           <button
             onClick={handleLogout}
             title="Sair"
