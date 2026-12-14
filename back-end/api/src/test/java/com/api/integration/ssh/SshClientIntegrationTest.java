@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
@@ -92,17 +94,34 @@ class SshClientIntegrationTest {
     @Test
     void shouldRetrieveContainerLogs() {
 
-        SshCommandResult result =
-                sshClient.executeChecked(
-                        "docker logs --tail 100 fullfast-test-app"
-                );
+        String containerName =
+                "fullfast-ssh-logs-" + UUID.randomUUID();
 
-        assertTrue(result.isSuccessful());
+        try {
 
-        assertFalse(
-                result.stdout().isBlank()
-                        && result.stderr().isBlank()
-        );
+            sshClient.executeChecked(
+                    "docker run --name '" + containerName
+                            + "' nginx:alpine sh -c 'echo fullfast-log-ok'"
+            );
+
+            SshCommandResult result =
+                    sshClient.executeChecked(
+                            "docker logs --tail 100 '" + containerName + "'"
+                    );
+
+            assertTrue(result.isSuccessful());
+
+            assertTrue(
+                    result.stdout().contains("fullfast-log-ok")
+                            || result.stderr().contains("fullfast-log-ok")
+            );
+
+        } finally {
+
+            sshClient.execute(
+                    "docker rm -f '" + containerName + "'"
+            );
+        }
     }
 
     @Test
