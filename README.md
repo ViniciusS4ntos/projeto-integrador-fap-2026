@@ -69,35 +69,84 @@ FullFast/
 
 ## Como Rodar Localmente
 
+### Subir tudo com Docker a partir da raiz
+Depois da configuração inicial dos arquivos `.env` e das chaves SSH descrita abaixo, rode na raiz do repositório:
+
+```powershell
+# Pare os Compose separados, se já estiverem em execução; os volumes serão preservados.
+docker compose -f front-end\compose.yaml down
+docker compose -f back-end\api\compose.yaml down
+docker compose -f infra\execution-server\compose.yaml down
+
+# Sobe toda a plataforma com um único Compose.
+docker compose up --build -d
+```
+
+Esse comando inicia o execution server, PostgreSQL, Redis, API e front-end. Acesse o front-end em `http://localhost:5173` e a API em `http://localhost:8080`.
+Para acompanhar tudo ou parar os serviços:
+
+```powershell
+docker compose logs -f
+docker compose down
+```
+
+O Compose da raiz reutiliza os volumes locais existentes do PostgreSQL e do execution server.
+
 ### Pré-requisitos
 - Docker + Docker Compose
-- Java 25 (ou rodar o back-end via `back-end/api/Dockerfile`)
+- Java 25 (somente se rodar o back-end fora do Docker)
 - Node.js 22+
 - Um **GitHub OAuth App** (callback `http://localhost:5173/auth/callback`) para o modo real
 
 ### 1. Subir o Servidor de Execução (VM Local)
-```bash
-mkdir -p infra/execution-server/keys
-ssh-keygen -t ed25519 -N "" -C "fullfast-devops-local" -f infra/execution-server/keys/id_ed25519
-cp infra/execution-server/keys/id_ed25519.pub infra/execution-server/keys/authorized_keys
+```powershell
+New-Item -ItemType Directory -Force infra\execution-server\keys
+& $env:ComSpec /c 'ssh-keygen -t ed25519 -N "" -C fullfast-devops-local -f infra\execution-server\keys\id_ed25519'
+Copy-Item infra\execution-server\keys\id_ed25519.pub infra\execution-server\keys\authorized_keys
 
-docker compose -f infra/execution-server/compose.yaml up -d --build
-ssh-keyscan -p 2222 127.0.0.1 > infra/execution-server/keys/known_hosts
+docker compose -f infra\execution-server\compose.yaml up -d --build
+$hostKey = docker exec fullfast-execution-server cat /etc/ssh/host-keys/ssh_host_ed25519_key.pub
+"[host.docker.internal]:2222 $hostKey" | Out-File -Encoding ascii infra\execution-server\keys\known_hosts
 ```
 
 ### 2. Subir o Back-end Java (`:8080`)
-Copie `back-end/api/.env.example` para `back-end/api/.env` e preencha as credenciais locais (`MASTER_ENCRYPTION_KEY` e `JWT_SECRET` em **Base64 ≥ 32 bytes**, geráveis com `openssl rand -base64 32`; `MIN_PORT=4000`; `MAX_PORT=4020`; `SSH_HOST=127.0.0.1`; `SSH_PORT=2222`; `SSH_USERNAME=terabits` e caminhos de `id_ed25519` e `known_hosts`).
+Copie `back-end/api/.env.example` para `back-end/api/.env` e configure `MASTER_ENCRYPTION_KEY` e `JWT_SECRET` com valores Base64 de pelo menos 32 bytes (por exemplo, gerados com `openssl rand -base64 32`). O Compose inicia a API com PostgreSQL e Redis em modo de desenvolvimento; não usa as credenciais de produção.
+O PostgreSQL do Compose usa autenticação `trust` e não publica a porta para o host; use essa configuração apenas localmente, nunca em produção.
+O Compose da API monta as chaves SSH locais e se conecta ao execution server pelo host `host.docker.internal` na porta `2222`.
 
 ```bash
 cd back-end/api
-./mvnw -B -ntp clean package -DskipTests
-SPRING_PROFILES_ACTIVE=dev java -Xmx256m -jar target/api-0.0.1-SNAPSHOT.jar
+docker compose up --build -d
+docker compose logs -f api
 ```
+- Para parar os serviços: `docker compose down` (os dados do PostgreSQL permanecem no volume).
 - Healthcheck: `http://localhost:8080/api/health`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 
 ### 3. Subir o Front-end (`:5173`)
 Copie `front-end/.env.example` para `front-end/.env`. O `vite.config.js` já possui proxy `/api → http://localhost:8080` para desenvolvimento local sem erro de CORS.
+
+Para executar também em um container Docker, a partir da raiz do repositório:
+
+```powershell
+docker compose -f front-end\compose.yaml up --build -d
+```
+
+O Compose usa o `.env` do front-end e encaminha `/api` para o back-end publicado na porta `8080`. Para ver os logs:
+
+```powershell
+docker compose -f front-end\compose.yaml logs -f frontend
+```
+
+Para parar:
+
+```powershell
+docker compose -f front-end\compose.yaml down
+```
+
+O modo Docker força `VITE_USE_MOCK=false`; configure `VITE_GITHUB_CLIENT_ID` no `front-end/.env` para usar o login GitHub.
+
+Para executar o front-end diretamente no Windows, sem Docker:
 
 ```bash
 cd front-end
