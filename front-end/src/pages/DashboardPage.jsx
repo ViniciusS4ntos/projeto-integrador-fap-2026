@@ -77,25 +77,15 @@ export default function DashboardPage() {
       <Navbar />
 
       <main className="mx-auto max-w-6xl px-4 pt-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-wider text-gray-500 uppercase">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-              PAINEL DE INFRAESTRUTURA
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Projetos</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Gerencie deploys automatizados, variáveis criptografadas e containers na VPS local.
-            </p>
+        <div>
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-wider text-gray-500 uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+            PAINEL DE INFRAESTRUTURA
           </div>
-
-          <Link
-            to="/projects/new"
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800"
-          >
-            <Plus className="h-4 w-4" />
-            Novo Projeto
-          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Projetos</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Gerencie deploys automatizados, variáveis criptografadas e containers na VPS local.
+          </p>
         </div>
 
         <div
