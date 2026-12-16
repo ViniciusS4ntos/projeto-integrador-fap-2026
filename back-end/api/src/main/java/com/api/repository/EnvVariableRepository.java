@@ -17,6 +17,8 @@ public interface EnvVariableRepository extends JpaRepository<EnvVariable, Long> 
 
     List<EnvVariable> findByApplicationId(Long applicationId);
 
+    void deleteByApplicationId(Long applicationId);
+
     Optional<EnvVariable> findByApplicationAndVarKey(
         Application application,
         String varKey

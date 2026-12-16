@@ -1,0 +1,113 @@
+name: fullfast
+
+services:
+  execution-server:
+    build:
+      context: ./infra/execution-server
+      dockerfile: Dockerfile
+    container_name: fullfast-execution-server
+    hostname: fullfast-execution-server
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "127.0.0.1:2222:22"
+      - "127.0.0.1:4000-4020:4000-4020"
+    volumes:
+      - execution-docker-data:/var/lib/docker
+      - execution-apps:/opt/terabits/apps
+      - execution-ssh:/etc/ssh/host-keys
+      - ./infra/execution-server/keys/authorized_keys:/keys/authorized_keys:ro
+    healthcheck:
+      test: ["CMD-SHELL", "docker info >/dev/null 2>&1 && pidof sshd >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: fullfast
+      POSTGRES_USER: fullfast
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fullfast -d fullfast"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./back-end/api
+      dockerfile: Dockerfile
+    image: fullfast-backend:local
+    env_file:
+      - ./back-end/api/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/fullfast
+      DB_USERNAME: fullfast
+      DB_PASSWORD: ""
+      DB_DDL_AUTO: update
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
+      SSH_HOST: host.docker.internal
+      SSH_PORT: "2222"
+      SSH_USERNAME: terabits
+      SSH_PRIVATE_KEY_PATH: /run/fullfast/ssh/id_ed25519
+      SSH_KNOWN_HOSTS_PATH: /run/fullfast/ssh/known_hosts
+      MIN_PORT: "4000"
+      MAX_PORT: "4020"
+    volumes:
+      - ./infra/execution-server/keys:/run/fullfast/ssh:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      execution-server:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./front-end
+      dockerfile: Dockerfile
+    env_file:
+      - ./front-end/.env
+    environment:
+      VITE_API_URL: /api
+      VITE_API_PROXY_TARGET: http://api:8080
+      VITE_USE_MOCK: "false"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./front-end:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+    name: api_postgres-data
+  execution-docker-data:
+    name: execution-server_execution-docker-data
+  execution-apps:
+    name: execution-server_execution-apps
+  execution-ssh:
+    name: execution-server_execution-ssh
+  frontend-node-modules:
