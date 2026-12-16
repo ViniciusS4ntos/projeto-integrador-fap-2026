@@ -6,6 +6,7 @@ echo "[FullFast] Configurando servidor de execucao..."
 mkdir -p /run/sshd
 mkdir -p /home/terabits/.ssh
 mkdir -p /etc/ssh/host-keys
+mkdir -p /etc/ssh/known-hosts
 mkdir -p /opt/terabits/apps
 
 chown terabits:terabits /opt/terabits/apps
@@ -29,6 +30,11 @@ fi
 
 chmod 600 /etc/ssh/host-keys/ssh_host_ed25519_key
 chmod 644 /etc/ssh/host-keys/ssh_host_ed25519_key.pub
+
+awk '{ print "execution-server " $1 " " $2 }' \
+    /etc/ssh/host-keys/ssh_host_ed25519_key.pub \
+    > /etc/ssh/known-hosts/known_hosts
+chmod 644 /etc/ssh/known-hosts/known_hosts
 
 echo "[FullFast] Validando configuracao SSH..."
 /usr/sbin/sshd -t -f /etc/ssh/sshd_config

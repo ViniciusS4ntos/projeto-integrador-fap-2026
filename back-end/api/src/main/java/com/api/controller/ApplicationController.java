@@ -92,7 +92,7 @@ public class ApplicationController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Excluir aplicação", description = "Remove uma aplicação pertencente ao usuário autenticado.")
+    @Operation(summary = "Excluir aplicação", description = "Remove a aplicação e seus recursos remotos.")
     @ApiResponse(responseCode = "204", description = "Aplicação removida.")
     @ApiResponse(responseCode = "404", description = "Aplicação inexistente ou sem acesso.")
     public ResponseEntity<Void> deleteApplication(

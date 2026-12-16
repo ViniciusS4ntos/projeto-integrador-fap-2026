@@ -121,17 +121,11 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- H2 Console -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-h2console</artifactId>
-        </dependency>
-
-        <!-- H2 Database -->
+        <!-- H2 is used only by tests -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
-            <scope>runtime</scope>
+            <scope>test</scope>
         </dependency>
 
         <!-- PostgreSQL -->

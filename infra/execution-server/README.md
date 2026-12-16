@@ -101,9 +101,12 @@ Aguarde o status healthy.
 Esses parâmetros são destinados ao backend executado
 diretamente na máquina host.
 
-Caso o backend seja executado em outro container, será
-necessário ajustar o endereço SSH, a conectividade entre
-os containers e a montagem da chave privada.
+Quando a API e o servidor de execução são iniciados pelo Compose,
+a API conecta ao nome de serviço `execution-server` na porta interna
+22. A chave pública SSH confiável é gerada automaticamente em um
+volume compartilhado somente para leitura pela API. Essa comunicação
+usa a rede Docker e não depende de endereços específicos de Windows,
+macOS ou Linux.
 
 ## 8. Testes funcionais
 

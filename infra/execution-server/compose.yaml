@@ -22,6 +22,7 @@ services:
       - execution-docker-data:/var/lib/docker
       - execution-apps:/opt/terabits/apps
       - execution-ssh:/etc/ssh/host-keys
+      - execution-known-hosts:/etc/ssh/known-hosts
       - ./keys/authorized_keys:/keys/authorized_keys:ro
 
     healthcheck:
@@ -35,3 +36,6 @@ volumes:
   execution-docker-data:
   execution-apps:
   execution-ssh:
+    name: execution-server_execution-ssh
+  execution-known-hosts:
+    name: execution-server_execution-known-hosts

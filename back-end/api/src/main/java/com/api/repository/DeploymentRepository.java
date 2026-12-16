@@ -21,6 +21,10 @@ public interface DeploymentRepository extends JpaRepository<Deployment, Long> {
 
     List<Deployment> findByApplicationId(Long applicationId);
 
+    boolean existsByApplicationId(Long applicationId);
+
+    void deleteByApplicationId(Long applicationId);
+
     List<Deployment> findByApplicationOrderByIdDesc(
         Application application
     );

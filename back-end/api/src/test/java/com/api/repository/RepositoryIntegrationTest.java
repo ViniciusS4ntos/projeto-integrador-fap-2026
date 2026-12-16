@@ -4,13 +4,20 @@ package com.api.repository;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.api.entity.Application;
 import com.api.entity.Deployment;
@@ -18,6 +25,9 @@ import com.api.entity.EnvVariable;
 import com.api.entity.User;
 import com.api.entity.enums.ApplicationStatus;
 import com.api.entity.enums.DeploymentStatus;
+import com.api.integration.ssh.DockerRemoteClient;
+import com.api.exception.ExternalIntegrationException;
+import com.api.service.ApplicationService;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -35,6 +45,12 @@ class RepositoryIntegrationTest {
 
     @Autowired
     private DeploymentRepository deploymentRepository;
+
+    @Autowired
+    private ApplicationService applicationService;
+
+    @MockitoBean
+    private DockerRemoteClient dockerRemoteClient;
 
     @Test
     void shouldPersistAndQueryAllEntities() {
@@ -199,5 +215,157 @@ class RepositoryIntegrationTest {
         );
 
         System.out.println("T2 - Repository integration test passed!");
+    }
+
+    @Test
+    void shouldDeleteFailedApplicationAndItsDependentRecords() {
+        User user = createUser(123457L, "delete-test-user");
+
+        Application application = createApplication(
+            user,
+            "delete-test-api",
+            10002
+        );
+
+        EnvVariable envVariable = new EnvVariable();
+        envVariable.setApplication(application);
+        envVariable.setVarKey("API_KEY");
+        envVariable.setEncryptedValue("encrypted-value");
+        envVariable.setIv("iv");
+        envVariable.setAuthTag("tag");
+        envVariableRepository.saveAndFlush(envVariable);
+
+        Deployment deployment = createDeployment(
+            application,
+            user,
+            "failed-delete-deploy",
+            DeploymentStatus.FAILED
+        );
+        deploymentRepository.saveAndFlush(deployment);
+
+        applicationService.deleteApplication(user.getId(), application.getId());
+        applicationRepository.flush();
+
+        verify(dockerRemoteClient).removeApplication("delete-test-api");
+        assertFalse(applicationRepository.existsById(application.getId()));
+        assertTrue(envVariableRepository.findByApplicationId(application.getId()).isEmpty());
+        assertTrue(deploymentRepository.findByApplicationId(application.getId()).isEmpty());
+    }
+
+    @Test
+    void shouldKeepApplicationWhenRemoteCleanupFails() {
+        User user = createUser(123459L, "remote-delete-failure-user");
+        Application application = createApplication(
+            user,
+            "remote-delete-failure-api",
+            10004
+        );
+        deploymentRepository.saveAndFlush(
+            createDeployment(
+                application,
+                user,
+                "remote-delete-failure-deploy",
+                DeploymentStatus.FAILED
+            )
+        );
+        doThrow(new ExternalIntegrationException("Remote cleanup failed"))
+            .when(dockerRemoteClient)
+            .removeApplication(application.getSlug());
+
+        assertThrows(
+            ExternalIntegrationException.class,
+            () -> applicationService.deleteApplication(
+                user.getId(),
+                application.getId()
+            )
+        );
+
+        assertTrue(applicationRepository.existsById(application.getId()));
+        assertEquals(1, deploymentRepository.findByApplicationId(application.getId()).size());
+        verify(dockerRemoteClient).removeApplication(application.getSlug());
+    }
+
+    @Test
+    void shouldSkipRemoteCleanupForApplicationThatWasNeverDeployed() {
+        User user = createUser(123460L, "never-deployed-user");
+        Application application = createApplication(
+            user,
+            "never-deployed-api",
+            10005
+        );
+
+        applicationService.deleteApplication(user.getId(), application.getId());
+
+        assertFalse(applicationRepository.existsById(application.getId()));
+        verify(dockerRemoteClient, never()).removeApplication(application.getSlug());
+    }
+
+    @Test
+    void shouldNotDeleteApplicationWhileDeploymentIsActive() {
+        User user = createUser(123458L, "active-deploy-test-user");
+        Application application = createApplication(
+            user,
+            "active-deploy-test-api",
+            10003
+        );
+        deploymentRepository.saveAndFlush(
+            createDeployment(
+                application,
+                user,
+                "active-delete-deploy",
+                DeploymentStatus.PENDING
+            )
+        );
+
+        ResponseStatusException exception = assertThrows(
+            ResponseStatusException.class,
+            () -> applicationService.deleteApplication(
+                user.getId(),
+                application.getId()
+            )
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertTrue(applicationRepository.existsById(application.getId()));
+    }
+
+    private User createUser(Long githubId, String githubLogin) {
+        User user = new User();
+        user.setGithubId(githubId);
+        user.setGithubLogin(githubLogin);
+        user.setName(githubLogin);
+        user.setEmail(githubLogin + "@example.com");
+        user.setEncryptedGithubToken("encrypted-token");
+        user.setGithubTokenIv("iv");
+        user.setGithubTokenTag("tag");
+        return userRepository.saveAndFlush(user);
+    }
+
+    private Application createApplication(User owner, String slug, int externalPort) {
+        Application application = new Application();
+        application.setOwner(owner);
+        application.setName(slug);
+        application.setSlug(slug);
+        application.setRepoOwner(owner.getGithubLogin());
+        application.setRepoName("repository");
+        application.setWorkflowFile("deploy.yml");
+        application.setInternalPort(8080);
+        application.setExternalPort(externalPort);
+        application.setStatus(ApplicationStatus.FAILED);
+        return applicationRepository.saveAndFlush(application);
+    }
+
+    private Deployment createDeployment(
+        Application application,
+        User user,
+        String deployId,
+        DeploymentStatus status
+    ) {
+        Deployment deployment = new Deployment();
+        deployment.setApplication(application);
+        deployment.setTriggeredBy(user);
+        deployment.setDeployId(deployId);
+        deployment.setStatus(status);
+        return deployment;
     }
 }

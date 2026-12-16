@@ -69,35 +69,55 @@ FullFast/
 
 ## Como Rodar Localmente
 
+### Subir tudo com Docker a partir da raiz
+Depois da configuração dos arquivos `.env` e da chave SSH, rode na raiz do repositório. O Compose usa a rede interna do Docker para a comunicação entre containers, sem depender de `host.docker.internal` ou do sistema operacional do host.
+
+```sh
+docker compose up --build -d
+docker compose ps
+docker compose logs -f
+```
+
+Esse comando inicia o execution server, PostgreSQL, Redis, API e front-end. Acesse `http://localhost:5173` e `http://localhost:8080`. Para parar os serviços sem apagar os dados, use `docker compose down`.
+
 ### Pré-requisitos
 - Docker + Docker Compose
-- Java 25 (ou rodar o back-end via `back-end/api/Dockerfile`)
+- Java 25 (somente se rodar o back-end fora do Docker)
 - Node.js 22+
 - Um **GitHub OAuth App** (callback `http://localhost:5173/auth/callback`) para o modo real
 
 ### 1. Subir o Servidor de Execução (VM Local)
-```bash
+Crie os arquivos `.env` a partir dos exemplos e configure os segredos exigidos pelo backend. Gere a chave SSH e a lista de chaves autorizadas antes de iniciar os containers:
+
+```powershell
+if (!(Test-Path back-end\api\.env)) { Copy-Item back-end\api\.env.example back-end\api\.env }
+if (!(Test-Path front-end\.env)) { Copy-Item front-end\.env.example front-end\.env }
+New-Item -ItemType Directory -Force infra\execution-server\keys
+if (!(Test-Path infra\execution-server\keys\id_ed25519)) {
+    & $env:ComSpec /c 'ssh-keygen -t ed25519 -N "" -C fullfast-devops-local -f infra\execution-server\keys\id_ed25519'
+}
+if (!(Test-Path infra\execution-server\keys\authorized_keys)) {
+    Copy-Item infra\execution-server\keys\id_ed25519.pub infra\execution-server\keys\authorized_keys
+}
+```
+
+Em Linux/macOS, o equivalente para criar os arquivos de ambiente e a chave SSH é:
+
+```sh
+test -f back-end/api/.env || cp back-end/api/.env.example back-end/api/.env
+test -f front-end/.env || cp front-end/.env.example front-end/.env
 mkdir -p infra/execution-server/keys
-ssh-keygen -t ed25519 -N "" -C "fullfast-devops-local" -f infra/execution-server/keys/id_ed25519
-cp infra/execution-server/keys/id_ed25519.pub infra/execution-server/keys/authorized_keys
-
-docker compose -f infra/execution-server/compose.yaml up -d --build
-ssh-keyscan -p 2222 127.0.0.1 > infra/execution-server/keys/known_hosts
+if [ ! -f infra/execution-server/keys/id_ed25519 ]; then
+  ssh-keygen -t ed25519 -N "" -C fullfast-devops-local -f infra/execution-server/keys/id_ed25519
+fi
+if [ ! -f infra/execution-server/keys/authorized_keys ]; then
+  cp infra/execution-server/keys/id_ed25519.pub infra/execution-server/keys/authorized_keys
+fi
 ```
 
-### 2. Subir o Back-end Java (`:8080`)
-Copie `back-end/api/.env.example` para `back-end/api/.env` e preencha as credenciais locais (`MASTER_ENCRYPTION_KEY` e `JWT_SECRET` em **Base64 ≥ 32 bytes**, geráveis com `openssl rand -base64 32`; `MIN_PORT=4000`; `MAX_PORT=4020`; `SSH_HOST=127.0.0.1`; `SSH_PORT=2222`; `SSH_USERNAME=terabits` e caminhos de `id_ed25519` e `known_hosts`).
+O Compose gera e confia automaticamente na chave pública do servidor SSH dentro de um volume Docker compartilhado. Não é necessário criar `known_hosts` manualmente. Configure `MASTER_ENCRYPTION_KEY` e `JWT_SECRET` como valores Base64 aleatórios distintos de pelo menos 32 bytes (por exemplo, `openssl rand -base64 32` para cada um) em `back-end/api/.env`; para login GitHub real, configure também as credenciais OAuth nos arquivos `.env`.
 
-```bash
-cd back-end/api
-./mvnw -B -ntp clean package -DskipTests
-SPRING_PROFILES_ACTIVE=dev java -Xmx256m -jar target/api-0.0.1-SNAPSHOT.jar
-```
-- Healthcheck: `http://localhost:8080/api/health`
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-
-### 3. Subir o Front-end (`:5173`)
-Copie `front-end/.env.example` para `front-end/.env`. O `vite.config.js` já possui proxy `/api → http://localhost:8080` para desenvolvimento local sem erro de CORS.
+Para executar o front-end diretamente no Windows, sem Docker:
 
 ```bash
 cd front-end

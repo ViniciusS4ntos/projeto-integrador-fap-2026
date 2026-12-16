@@ -7,7 +7,11 @@ import com.api.dto.response.ApplicationResponse;
 import com.api.entity.Application;
 import com.api.entity.User;
 import com.api.entity.enums.ApplicationStatus;
+import com.api.entity.enums.DeploymentStatus;
+import com.api.integration.ssh.DockerRemoteClient;
 import com.api.repository.ApplicationRepository;
+import com.api.repository.DeploymentRepository;
+import com.api.repository.EnvVariableRepository;
 import com.api.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -32,18 +36,27 @@ public class ApplicationService {
     private static final int MAX_PORT_ATTEMPTS = 200;
 
     private final ApplicationRepository applicationRepository;
+    private final DeploymentRepository deploymentRepository;
+    private final EnvVariableRepository envVariableRepository;
     private final UserRepository userRepository;
+    private final DockerRemoteClient dockerRemoteClient;
     private final int minPort;
     private final int maxPort;
 
     public ApplicationService(
             ApplicationRepository applicationRepository,
+            DeploymentRepository deploymentRepository,
+            EnvVariableRepository envVariableRepository,
             UserRepository userRepository,
+            DockerRemoteClient dockerRemoteClient,
             @Value("${MIN_PORT:10000}") int minPort,
             @Value("${MAX_PORT:20000}") int maxPort
     ) {
         this.applicationRepository = applicationRepository;
+        this.deploymentRepository = deploymentRepository;
+        this.envVariableRepository = envVariableRepository;
         this.userRepository = userRepository;
+        this.dockerRemoteClient = dockerRemoteClient;
         this.minPort = minPort;
         this.maxPort = maxPort;
     }
@@ -120,6 +133,27 @@ public class ApplicationService {
     @Transactional
     public void deleteApplication(Long userId, Long applicationId) {
         Application app = findOwnedApplicationOrThrow(userId, applicationId);
+
+        if (deploymentRepository.existsByApplicationIdAndStatusIn(
+                applicationId,
+                List.of(
+                        DeploymentStatus.PENDING,
+                        DeploymentStatus.RUNNING,
+                        DeploymentStatus.ROLLBACK
+                )
+        )) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete an application while a deployment is in progress"
+            );
+        }
+
+        if (deploymentRepository.existsByApplicationId(applicationId)) {
+            dockerRemoteClient.removeApplication(app.getSlug());
+        }
+
+        envVariableRepository.deleteByApplicationId(applicationId);
+        deploymentRepository.deleteByApplicationId(applicationId);
         applicationRepository.delete(app);
     }
 
