@@ -119,6 +119,25 @@ class DockerRemoteClientIntegrationTest {
     }
 
     @Test
+    void shouldRemoveApplicationContainerAndEnvironmentFiles() {
+
+        startContainer();
+
+        dockerClient.removeApplication(slug);
+
+        assertFalse(dockerClient.containerExists(slug));
+
+        SshCommandResult result =
+                sshClient.execute(
+                        "test ! -e '"
+                                + properties.appsDir()
+                                + "/" + slug + "'"
+                );
+
+        assertEquals(0, result.exitCode());
+    }
+
+    @Test
     void shouldDetectRunningContainer() {
 
         startContainer();

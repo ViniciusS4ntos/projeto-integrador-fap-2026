@@ -8,9 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,6 +25,8 @@ import com.api.entity.EnvVariable;
 import com.api.entity.User;
 import com.api.entity.enums.ApplicationStatus;
 import com.api.entity.enums.DeploymentStatus;
+import com.api.integration.ssh.DockerRemoteClient;
+import com.api.exception.ExternalIntegrationException;
 import com.api.service.ApplicationService;
 
 @SpringBootTest
@@ -42,6 +48,9 @@ class RepositoryIntegrationTest {
 
     @Autowired
     private ApplicationService applicationService;
+
+    @MockitoBean
+    private DockerRemoteClient dockerRemoteClient;
 
     @Test
     void shouldPersistAndQueryAllEntities() {
@@ -237,9 +246,58 @@ class RepositoryIntegrationTest {
         applicationService.deleteApplication(user.getId(), application.getId());
         applicationRepository.flush();
 
+        verify(dockerRemoteClient).removeApplication("delete-test-api");
         assertFalse(applicationRepository.existsById(application.getId()));
         assertTrue(envVariableRepository.findByApplicationId(application.getId()).isEmpty());
         assertTrue(deploymentRepository.findByApplicationId(application.getId()).isEmpty());
+    }
+
+    @Test
+    void shouldKeepApplicationWhenRemoteCleanupFails() {
+        User user = createUser(123459L, "remote-delete-failure-user");
+        Application application = createApplication(
+            user,
+            "remote-delete-failure-api",
+            10004
+        );
+        deploymentRepository.saveAndFlush(
+            createDeployment(
+                application,
+                user,
+                "remote-delete-failure-deploy",
+                DeploymentStatus.FAILED
+            )
+        );
+        doThrow(new ExternalIntegrationException("Remote cleanup failed"))
+            .when(dockerRemoteClient)
+            .removeApplication(application.getSlug());
+
+        assertThrows(
+            ExternalIntegrationException.class,
+            () -> applicationService.deleteApplication(
+                user.getId(),
+                application.getId()
+            )
+        );
+
+        assertTrue(applicationRepository.existsById(application.getId()));
+        assertEquals(1, deploymentRepository.findByApplicationId(application.getId()).size());
+        verify(dockerRemoteClient).removeApplication(application.getSlug());
+    }
+
+    @Test
+    void shouldSkipRemoteCleanupForApplicationThatWasNeverDeployed() {
+        User user = createUser(123460L, "never-deployed-user");
+        Application application = createApplication(
+            user,
+            "never-deployed-api",
+            10005
+        );
+
+        applicationService.deleteApplication(user.getId(), application.getId());
+
+        assertFalse(applicationRepository.existsById(application.getId()));
+        verify(dockerRemoteClient, never()).removeApplication(application.getSlug());
     }
 
     @Test
