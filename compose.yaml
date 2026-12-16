@@ -18,6 +18,7 @@ services:
       - execution-docker-data:/var/lib/docker
       - execution-apps:/opt/terabits/apps
       - execution-ssh:/etc/ssh/host-keys
+      - execution-known-hosts:/etc/ssh/known-hosts
       - ./infra/execution-server/keys/authorized_keys:/keys/authorized_keys:ro
     healthcheck:
       test: ["CMD-SHELL", "docker info >/dev/null 2>&1 && pidof sshd >/dev/null"]
@@ -64,15 +65,16 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ""
-      SSH_HOST: host.docker.internal
-      SSH_PORT: "2222"
+      SSH_HOST: execution-server
+      SSH_PORT: "22"
       SSH_USERNAME: terabits
       SSH_PRIVATE_KEY_PATH: /run/fullfast/ssh/id_ed25519
-      SSH_KNOWN_HOSTS_PATH: /run/fullfast/ssh/known_hosts
+      SSH_KNOWN_HOSTS_PATH: /run/fullfast/known-hosts/known_hosts
       MIN_PORT: "4000"
       MAX_PORT: "4020"
     volumes:
-      - ./infra/execution-server/keys:/run/fullfast/ssh:ro
+      - ./infra/execution-server/keys/id_ed25519:/run/fullfast/ssh/id_ed25519:ro
+      - execution-known-hosts:/run/fullfast/known-hosts:ro
     ports:
       - "8080:8080"
     depends_on:
@@ -110,4 +112,6 @@ volumes:
     name: execution-server_execution-apps
   execution-ssh:
     name: execution-server_execution-ssh
+  execution-known-hosts:
+    name: execution-server_execution-known-hosts
   frontend-node-modules:

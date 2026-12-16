@@ -8,6 +8,7 @@ import com.api.entity.Application;
 import com.api.entity.User;
 import com.api.entity.enums.ApplicationStatus;
 import com.api.entity.enums.DeploymentStatus;
+import com.api.integration.ssh.DockerRemoteClient;
 import com.api.repository.ApplicationRepository;
 import com.api.repository.DeploymentRepository;
 import com.api.repository.EnvVariableRepository;
@@ -38,6 +39,7 @@ public class ApplicationService {
     private final DeploymentRepository deploymentRepository;
     private final EnvVariableRepository envVariableRepository;
     private final UserRepository userRepository;
+    private final DockerRemoteClient dockerRemoteClient;
     private final int minPort;
     private final int maxPort;
 
@@ -46,6 +48,7 @@ public class ApplicationService {
             DeploymentRepository deploymentRepository,
             EnvVariableRepository envVariableRepository,
             UserRepository userRepository,
+            DockerRemoteClient dockerRemoteClient,
             @Value("${MIN_PORT:10000}") int minPort,
             @Value("${MAX_PORT:20000}") int maxPort
     ) {
@@ -53,6 +56,7 @@ public class ApplicationService {
         this.deploymentRepository = deploymentRepository;
         this.envVariableRepository = envVariableRepository;
         this.userRepository = userRepository;
+        this.dockerRemoteClient = dockerRemoteClient;
         this.minPort = minPort;
         this.maxPort = maxPort;
     }
@@ -142,6 +146,10 @@ public class ApplicationService {
                     HttpStatus.CONFLICT,
                     "Cannot delete an application while a deployment is in progress"
             );
+        }
+
+        if (deploymentRepository.existsByApplicationId(applicationId)) {
+            dockerRemoteClient.removeApplication(app.getSlug());
         }
 
         envVariableRepository.deleteByApplicationId(applicationId);

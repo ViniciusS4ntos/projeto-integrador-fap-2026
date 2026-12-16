@@ -69,6 +69,18 @@ public class DockerRemoteClient {
         }
     }
 
+    public void removeApplication(String slug) {
+
+        stopContainer(slug);
+        removeContainer(slug);
+
+        sshClient.executeChecked(
+                "rm -rf -- '"
+                        + properties.appsDir()
+                        + "/" + slug + "'"
+        );
+    }
+
     public String runContainer(
             String slug,
             String image,
